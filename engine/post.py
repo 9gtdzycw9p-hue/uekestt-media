@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -40,12 +41,22 @@ if not TOKEN:
     sys.exit("Нет секрета TG_TOKEN")
 if os.environ.get("GITHUB_RUN_ATTEMPT", "1") != "1":
     sys.exit("Повторный запуск отключён, чтобы пост не вышел дважды")
+failed = 0
 for path in sys.argv[1:]:
-    post = json.loads(Path(path).read_text(encoding="utf-8"))
-    photo = post.get("kind") == "photo"
-    out = os.path.abspath("post.png" if photo else "post.mp4")
-    subprocess.run([sys.executable, "render.py", post["clip"], out], check=True, cwd=Path(__file__).parent)
-    chat = {"me": owner, "channel": lambda: CHANNEL}[post["to"]]()
-    sent = call("sendPhoto" if photo else "sendAnimation", {"chat_id": chat, "caption": post["text"], "parse_mode": "HTML"},
-                out, "photo" if photo else "animation")
-    print("Отправлено:", post["to"], sent["message_id"])
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    for number, post in enumerate(data if isinstance(data, list) else [data], 1):
+        photo = post.get("kind") == "photo"
+        out = os.path.abspath("post.png" if photo else "post.mp4")
+        still = [str(post["still"])] if photo and "still" in post else []
+        try:
+            subprocess.run([sys.executable, "render.py", post["clip"], out, *still], check=True, cwd=Path(__file__).parent)
+            chat = {"me": owner, "channel": lambda: CHANNEL}[post["to"]]()
+            sent = call("sendPhoto" if photo else "sendAnimation", {"chat_id": chat, "caption": post["text"], "parse_mode": "HTML"},
+                        out, "photo" if photo else "animation")
+            print("Отправлено:", number, post["to"], sent["message_id"], flush=True)
+        except (subprocess.CalledProcessError, SystemExit, OSError) as error:
+            failed += 1
+            print("Не отправлено:", number, post["clip"], type(error).__name__, error if isinstance(error, SystemExit) else "", flush=True)
+        time.sleep(2)
+if failed:
+    sys.exit(f"Не отправлено постов: {failed}")
