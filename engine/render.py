@@ -58,8 +58,9 @@ with sync_playwright() as p:
         url, selector, limit, label = PROOF[number]
         try:
             proof = (*capture(b, url, selector, limit), label)
+            print("::notice::Пруф снят:", number, proof[1], flush=True)
         except Exception as error:
-            print("Пруф не снялся:", number, type(error).__name__, str(error)[:200])
+            print("::warning::Пруф не снялся:", number, type(error).__name__, str(error)[:200].replace("\n", " "), flush=True)
     g = b.new_page(viewport={"width": W, "height": H})
     g.set_content(page(c, bl, title, "<g id=A></g>", seed).replace(OLD, OLD.replace("<g", "<g id=D")))
     if proof:
