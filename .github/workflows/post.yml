@@ -1,0 +1,30 @@
+name: post
+on:
+  push:
+    branches: [main]
+    paths: ["posts/*.json"]
+permissions:
+  contents: read
+concurrency:
+  group: post
+  cancel-in-progress: false
+jobs:
+  post:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Install tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq fonts-inter ffmpeg
+          pip install --break-system-packages playwright==1.49.1
+          playwright install --with-deps chromium
+      - name: Send new posts
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+        run: |
+          files=$(git diff --name-only --diff-filter=A HEAD~1 HEAD -- 'posts/*.json')
+          if [ -n "$files" ]; then python3 engine/post.py $files; fi
